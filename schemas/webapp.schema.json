@@ -29,6 +29,7 @@
     "enable_private_endpoints": { "type": "boolean" },
     "enable_zone_redundancy": { "type": "boolean" },
     "enable_front_door_waf": { "type": "boolean" },
+    "enable_staging_slot": { "type": "boolean" },
     "key_vault_purge_protection": { "type": "boolean" },
     "tags": {
       "type": "object",

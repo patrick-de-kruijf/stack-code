@@ -82,6 +82,12 @@ variable "enable_front_door_waf" {
   default     = false
 }
 
+variable "enable_staging_slot" {
+  description = "Add a staging deployment slot to the web app. Needs a Standard or Premium SKU."
+  type        = bool
+  default     = false
+}
+
 variable "key_vault_purge_protection" {
   description = "Enable purge protection on the Key Vault. Cannot be turned off again once enabled."
   type        = bool

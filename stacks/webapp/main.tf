@@ -76,7 +76,7 @@ module "app_service" {
   sku                 = var.app_sku
   worker_count        = var.instance_count
   zone_redundant      = var.enable_zone_redundancy
-  enable_staging_slot = false
+  enable_staging_slot = var.enable_staging_slot
 
   subnet_id                      = module.network.app_subnet_id
   app_insights_connection_string = module.monitoring.app_insights_connection_string

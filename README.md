@@ -26,6 +26,7 @@ webapp stack
    ├─ enable_private_endpoints   Key Vault and storage behind private endpoints
    ├─ enable_zone_redundancy     plan and storage over availability zones
    ├─ enable_front_door_waf      Azure Front Door with a WAF policy
+   └─ enable_staging_slot        staging deployment slot
 ```
 
 Cheap to try: the whole stack with `app_sku = "B1"` and every switch off costs roughly 15 USD
