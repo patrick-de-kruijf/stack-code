@@ -24,6 +24,7 @@ webapp stack
 ├─ identity and RBAC  (the web app reads Key Vault secrets and blobs)
 └─ switches, all off by default
    ├─ enable_private_endpoints   Key Vault and storage behind private endpoints
+   ├─ enable_zone_redundancy     plan and storage over availability zones
 ```
 
 Cheap to try: the whole stack with `app_sku = "B1"` and every switch off costs roughly 15 USD

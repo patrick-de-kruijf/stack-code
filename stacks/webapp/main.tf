@@ -61,7 +61,7 @@ module "storage" {
   name                       = local.names.storage_account
   location                   = var.location
   resource_group_name        = azurerm_resource_group.this.name
-  zone_redundant             = false
+  zone_redundant             = var.enable_zone_redundancy
   log_analytics_workspace_id = module.monitoring.log_analytics_workspace_id
   tags                       = local.required_tags
 }
@@ -75,7 +75,7 @@ module "app_service" {
   resource_group_name = azurerm_resource_group.this.name
   sku                 = var.app_sku
   worker_count        = var.instance_count
-  zone_redundant      = false
+  zone_redundant      = var.enable_zone_redundancy
   enable_staging_slot = false
 
   subnet_id                      = module.network.app_subnet_id

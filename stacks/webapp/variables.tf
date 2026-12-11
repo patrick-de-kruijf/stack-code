@@ -70,6 +70,12 @@ variable "enable_private_endpoints" {
   default     = false
 }
 
+variable "enable_zone_redundancy" {
+  description = "Spread the App Service plan and the storage account over availability zones. Needs a Premium v3 SKU and at least two instances."
+  type        = bool
+  default     = false
+}
+
 variable "key_vault_purge_protection" {
   description = "Enable purge protection on the Key Vault. Cannot be turned off again once enabled."
   type        = bool
