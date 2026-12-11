@@ -14,6 +14,16 @@ resource "azurerm_storage_account" "this" {
   shared_access_key_enabled       = false
   public_network_access_enabled   = false
 
+  blob_properties {
+    delete_retention_policy {
+      days = 7
+    }
+
+    container_delete_retention_policy {
+      days = 7
+    }
+  }
+
   tags = var.tags
 }
 
