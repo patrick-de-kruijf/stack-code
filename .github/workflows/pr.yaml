@@ -1,0 +1,122 @@
+# Every pull request: format, validate, test the schema and plan the stack against the
+# sample configurations. They are never edited, so the plan must show no changes.
+name: pull request
+
+on:
+  pull_request:
+    branches: [main, "release/**"]
+
+permissions:
+  id-token: write
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+env:
+  TF_IN_AUTOMATION: "true"
+
+jobs:
+  semver-keyword:
+    name: Version keyword
+    runs-on: ubuntu-latest
+    steps:
+      - name: The title or description says what kind of release this is
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if ("$env:TITLE`n$env:BODY" -match '(?i)\+semver:\s*(major|breaking|minor|feature|patch|fix)') {
+              exit 0
+          }
+          Write-Host "::error::Add '+semver: major', '+semver: minor' or '+semver: patch' to the title or description. The merge decides the version."
+          exit 1
+
+  static:
+    name: Format, validate and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.12.x
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          terraform fmt -check -recursive -diff
+
+      - name: terraform validate
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          foreach ($stack in Get-ChildItem -Path stacks -Directory) {
+              terraform "-chdir=$($stack.FullName)" init -backend=false -input=false
+              terraform "-chdir=$($stack.FullName)" validate
+          }
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Schema tests and sample configurations
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          pip install --quiet jsonschema
+          python -m unittest discover -s tests -v
+          python scripts/validate_config.py --schema schemas/webapp.schema.json (Get-ChildItem tests/sample-configs/*.tfvars).FullName
+
+  samples:
+    name: Plan against ${{ matrix.sample }}
+    if: vars.AZURE_TEST_ENABLED == 'true'
+    needs: static
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: ${{ fromJSON(vars.SAMPLE_CONFIGS || '["team-a-dev"]') }}
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      SAMPLE: ${{ matrix.sample }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.12.x
+          terraform_wrapper: false
+
+      - name: Init against the state of the last release
+        env:
+          TFSTATE_RESOURCE_GROUP: ${{ vars.TFSTATE_RESOURCE_GROUP }}
+          TFSTATE_STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+          TFSTATE_CONTAINER: ${{ vars.TFSTATE_CONTAINER }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          terraform -chdir=stacks/webapp init -input=false `
+              "-backend-config=resource_group_name=$env:TFSTATE_RESOURCE_GROUP" `
+              "-backend-config=storage_account_name=$env:TFSTATE_STORAGE_ACCOUNT" `
+              "-backend-config=container_name=$env:TFSTATE_CONTAINER" `
+              "-backend-config=key=samples/$env:SAMPLE.tfstate"
+
+      - name: Plan. An unchanged sample must show no changes.
+        env:
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          terraform -chdir=stacks/webapp plan -input=false -detailed-exitcode `
+              "-var-file=$env:GITHUB_WORKSPACE/tests/sample-configs/$env:SAMPLE.tfvars"
+          $code = $LASTEXITCODE
+          if ($code -eq 2) {
+              if (($env:LABELS -split ',') -contains 'semver: major') {
+                  Write-Host "::warning::$env:SAMPLE shows changes. Allowed because this pull request is labelled 'semver: major'."
+                  exit 0
+              }
+              Write-Host "::error::$env:SAMPLE shows changes. A patch or minor release must not surprise any team."
+              exit 1
+          }
+          exit $code

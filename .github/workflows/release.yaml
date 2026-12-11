@@ -1,0 +1,118 @@
+# Merge to main or a release branch -> version -> test tenant -> tag, notes, upgrade guide.
+name: release
+
+on:
+  push:
+    branches: [main, "release/**"]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: write
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  version:
+    name: Calculate the version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      state: ${{ steps.v.outputs.state }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version from the branch and the merge message
+        id: v
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          $result = (& ./scripts/next-version.ps1 | Select-Object -Last 1).Trim()
+          Write-Host "next-version.ps1 says: $result"
+          if ($result -eq 'none') {
+              'state=none' | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          }
+          else {
+              $version, $state = $result -split ' '
+              "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+              "state=$state" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          }
+
+  test-tenant:
+    name: Deploy a sample to the test tenant
+    needs: version
+    if: needs.version.outputs.state == 'new' && vars.AZURE_TEST_ENABLED == 'true'
+    uses: ./.github/workflows/deploy-stack.yaml
+    with:
+      stack: webapp
+      environment: tst
+      stack_version: ${{ github.sha }}
+      stack_repository: ${{ github.repository }}
+      config_file: tests/sample-configs/team-a-dev.tfvars
+    secrets: inherit
+
+  release:
+    name: Tag, release notes and upgrade guide
+    needs: [version, test-tenant]
+    if: always() && needs.version.outputs.state != 'none' && (needs.test-tenant.result == 'success' || needs.test-tenant.result == 'skipped')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: A major version needs an upgrade guide, written before the tag
+        if: needs.version.outputs.state == 'new'
+        run: |
+          $major = ([version] $env:VERSION).Major
+          $guide = "docs/upgrade-guides/v${major}.0.md"
+          if ($major -gt 1 -and $env:VERSION -eq "${major}.0.0" -and -not (Test-Path $guide)) {
+              Write-Host "::error::Version $env:VERSION is a breaking release. Write $guide first."
+              exit 1
+          }
+
+      - name: Tag
+        if: needs.version.outputs.state == 'new'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "v$env:VERSION" -m "Release $env:VERSION"
+          git push origin "v$env:VERSION"
+
+      - name: Cut the release branch for a new minor version
+        if: needs.version.outputs.state == 'new' && github.ref_name == 'main' && endsWith(needs.version.outputs.version, '.0')
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $branch = 'release/' + ($env:VERSION -replace '\.0$', '')
+          git push origin "HEAD:refs/heads/$branch"
+
+      - name: GitHub Release with generated notes
+        run: |
+          gh release view "v$env:VERSION" *> $null
+          if ($LASTEXITCODE -eq 0) {
+              Write-Host "Release v$env:VERSION exists"
+              exit 0
+          }
+
+          $arguments = @('--title', "v$env:VERSION", '--generate-notes', '--verify-tag')
+          $major = ([version] $env:VERSION).Major
+          $guide = "docs/upgrade-guides/v${major}.0.md"
+          if ($env:VERSION -eq "${major}.0.0" -and (Test-Path $guide)) {
+              $arguments += @('--notes', "Breaking release. Read the upgrade guide first: $guide")
+          }
+
+          gh release create "v$env:VERSION" @arguments
+          if ($LASTEXITCODE -ne 0) {
+              # Another run for the same tag may have created it a moment earlier.
+              Write-Host "::warning::gh release create returned $LASTEXITCODE"
+          }
+          exit 0

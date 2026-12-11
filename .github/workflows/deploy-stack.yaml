@@ -1,0 +1,236 @@
+# Reusable deploy workflow, owned by the platform team.
+# A team calls it from its own repository and pins a version after the @ sign:
+#
+#   uses: patrick-de-kruijf/stack-code/.github/workflows/deploy-stack.yaml@v1.3.1
+#
+# validate -> plan -> (approval) -> apply the saved plan
+#
+# Needs in the calling repository:
+#   secrets    AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID   (OIDC, no client secret)
+#   variables  TFSTATE_RESOURCE_GROUP, TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER
+#   environments named like the environment input; add required reviewers to prd
+name: deploy-stack
+
+on:
+  workflow_call:
+    inputs:
+      stack:
+        description: Name of the stack to deploy, for example webapp.
+        type: string
+        required: true
+      environment:
+        description: GitHub environment and state name, for example dev or prd.
+        type: string
+        required: true
+      stack_version:
+        description: Tag or branch of the stack code. Must be the same ref as after the @ of the uses line.
+        type: string
+        required: true
+      stack_repository:
+        description: Repository that holds the stack code.
+        type: string
+        default: patrick-de-kruijf/stack-code
+      config_file:
+        description: Configuration file in the calling repository. Defaults to <environment>/<stack>.tfvars.
+        type: string
+        default: ""
+      allow_destroy:
+        description: Let the plan destroy resources. Off by default, so a bad path stops the pipeline.
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+env:
+  TF_IN_AUTOMATION: "true"
+  ARM_USE_OIDC: "true"
+  ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  STACK: ${{ inputs.stack }}
+  STACK_ENVIRONMENT: ${{ inputs.environment }}
+  STACK_VERSION: ${{ inputs.stack_version }}
+  ALLOW_DESTROY: ${{ inputs.allow_destroy }}
+  STACK_DIR: stack/stacks/${{ inputs.stack }}
+
+jobs:
+  validate:
+    name: Validate values
+    runs-on: ubuntu-latest
+    outputs:
+      config_file: ${{ steps.cfg.outputs.config_file }}
+    steps:
+      - name: Check out the configuration
+        uses: actions/checkout@v4
+        with:
+          path: config
+
+      - name: Check out the stack at the pinned version
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.stack_repository }}
+          ref: ${{ inputs.stack_version }}
+          path: stack
+
+      - name: Find the configuration file
+        id: cfg
+        env:
+          CONFIG_FILE: ${{ inputs.config_file }}
+        run: |
+          $file = $env:CONFIG_FILE
+          if (-not $file) {
+              $file = "$env:STACK_ENVIRONMENT/$env:STACK.tfvars"
+          }
+          if (-not (Test-Path "config/$file")) {
+              Write-Host "::error::config/$file does not exist"
+              exit 1
+          }
+          "config_file=$file" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate the values against the schema of this version
+        env:
+          CONFIG_FILE: ${{ steps.cfg.outputs.config_file }}
+        run: |
+          pip install --quiet jsonschema
+          python stack/scripts/validate_config.py --schema "stack/schemas/$env:STACK.schema.json" "config/$env:CONFIG_FILE"
+          exit $LASTEXITCODE
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.12.x
+          terraform_wrapper: false
+
+      - name: Validate the stack
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          terraform "-chdir=$env:STACK_DIR" init -backend=false -input=false
+          terraform "-chdir=$env:STACK_DIR" validate
+
+  plan:
+    name: Plan
+    needs: validate
+    runs-on: ubuntu-latest
+    outputs:
+      has_changes: ${{ steps.plan.outputs.has_changes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: config
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.stack_repository }}
+          ref: ${{ inputs.stack_version }}
+          path: stack
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.12.x
+          terraform_wrapper: false
+
+      - name: Init with one state file per stack per environment
+        env:
+          TFSTATE_RESOURCE_GROUP: ${{ vars.TFSTATE_RESOURCE_GROUP }}
+          TFSTATE_STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+          TFSTATE_CONTAINER: ${{ vars.TFSTATE_CONTAINER }}
+          STATE_KEY: ${{ github.repository }}/${{ inputs.stack }}/${{ inputs.environment }}.tfstate
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          terraform "-chdir=$env:STACK_DIR" init -input=false `
+              "-backend-config=resource_group_name=$env:TFSTATE_RESOURCE_GROUP" `
+              "-backend-config=storage_account_name=$env:TFSTATE_STORAGE_ACCOUNT" `
+              "-backend-config=container_name=$env:TFSTATE_CONTAINER" `
+              "-backend-config=key=$env:STATE_KEY"
+
+      - name: Plan
+        id: plan
+        env:
+          CONFIG_FILE: ${{ needs.validate.outputs.config_file }}
+        run: |
+          terraform "-chdir=$env:STACK_DIR" plan -input=false -detailed-exitcode -out=tfplan `
+              "-var-file=$env:GITHUB_WORKSPACE/config/$env:CONFIG_FILE"
+          $code = $LASTEXITCODE
+          if ($code -eq 1) {
+              exit 1
+          }
+          $hasChanges = if ($code -eq 2) { 'true' } else { 'false' }
+          "has_changes=$hasChanges" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          exit 0
+
+      - name: Summarise the plan and stop on destroys
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $plan = terraform "-chdir=$env:STACK_DIR" show -json tfplan | ConvertFrom-Json -Depth 100
+          $changes = @($plan.resource_changes | Where-Object {
+              $_.change.actions -notcontains 'no-op' -and $_.change.actions -notcontains 'read'
+          })
+
+          $creates  = @($changes | Where-Object { ($_.change.actions -join ',') -eq 'create' }).Count
+          $updates  = @($changes | Where-Object { ($_.change.actions -join ',') -eq 'update' }).Count
+          $deletes  = @($changes | Where-Object { ($_.change.actions -join ',') -eq 'delete' }).Count
+          $replaces = @($changes | Where-Object { $_.change.actions -contains 'delete' -and $_.change.actions -contains 'create' }).Count
+          $destroys = @($changes | Where-Object { $_.change.actions -contains 'delete' }).Count
+
+          @(
+              "### Plan for $env:STACK / $env:STACK_ENVIRONMENT (stack $env:STACK_VERSION)"
+              ''
+              '| create | update | delete | replace |'
+              '|---|---|---|---|'
+              "| $creates | $updates | $deletes | $replaces |"
+          ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+
+          if ($destroys -gt 0 -and $env:ALLOW_DESTROY -ne 'true') {
+              Write-Host "::error::The plan destroys or replaces $destroys resource(s). Read the plan, then re-run with allow_destroy: true if that is intended."
+              exit 1
+          }
+
+      - name: Keep the saved plan for the apply job
+        if: steps.plan.outputs.has_changes == 'true'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          tar --exclude=.git -czf stack-plan.tgz stack
+
+      - name: Upload the saved plan
+        if: steps.plan.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: plan-${{ inputs.stack }}-${{ inputs.environment }}
+          path: stack-plan.tgz
+          retention-days: 1
+
+  apply:
+    name: Apply the saved plan
+    needs: plan
+    if: needs.plan.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    # Required reviewers on this environment are the approval gate for changes.
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan-${{ inputs.stack }}-${{ inputs.environment }}
+
+      - name: Unpack
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          tar -xzf stack-plan.tgz
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.12.x
+          terraform_wrapper: false
+
+      - name: Apply exactly what was planned
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          terraform "-chdir=$env:STACK_DIR" apply -input=false tfplan
