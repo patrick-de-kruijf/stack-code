@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/patrick-de-kruijf/stack-code/schemas/webapp.schema.json",
+  "title": "webapp stack configuration",
+  "description": "What a team may choose. Checked before any plan runs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["workload", "environment", "location", "tags"],
+  "properties": {
+    "workload": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{1,9}$"
+    },
+    "environment": {
+      "enum": ["dev", "tst", "prd"]
+    },
+    "location": {
+      "enum": ["westeurope", "northeurope", "swedencentral", "germanywestcentral"]
+    },
+    "address_space": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "pattern": "^[0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}$" }
+    },
+    "app_sku": {
+      "enum": ["B1", "B2", "B3", "S1", "S2", "S3", "P0v3", "P1v3", "P2v3", "P3v3"]
+    },
+    "instance_count": { "type": "integer", "minimum": 1, "maximum": 10 },
+    "key_vault_purge_protection": { "type": "boolean" },
+    "tags": {
+      "type": "object",
+      "required": ["owner", "costcentre"],
+      "additionalProperties": { "type": "string" }
+    }
+  }
+}
