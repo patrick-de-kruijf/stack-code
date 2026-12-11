@@ -53,14 +53,14 @@ variable "app_sku" {
   }
 }
 
-variable "instance_count" {
-  description = "Number of App Service plan instances."
+variable "worker_count" {
+  description = "Number of App Service plan instances. Renamed from instance_count in v2.0.0."
   type        = number
   default     = 1
 
   validation {
-    condition     = var.instance_count >= 1 && var.instance_count <= 10
-    error_message = "instance_count must be between 1 and 10."
+    condition     = var.worker_count >= 1 && var.worker_count <= 10
+    error_message = "worker_count must be between 1 and 10."
   }
 }
 
@@ -89,9 +89,9 @@ variable "enable_staging_slot" {
 }
 
 variable "key_vault_purge_protection" {
-  description = "Enable purge protection on the Key Vault. Cannot be turned off again once enabled."
+  description = "Enable purge protection on the Key Vault. Cannot be turned off again once enabled. Default changed to true in v2.0.0."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "tags" {

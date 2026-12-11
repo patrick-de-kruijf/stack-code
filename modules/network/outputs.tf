@@ -3,9 +3,9 @@ output "vnet_id" {
 }
 
 output "app_subnet_id" {
-  value = azurerm_subnet.app.id
+  value = azurerm_subnet.this["app"].id
 }
 
 output "private_endpoint_subnet_id" {
-  value = azurerm_subnet.private_endpoints.id
+  value = azurerm_subnet.this["pe"].id
 }

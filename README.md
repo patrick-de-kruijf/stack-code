@@ -74,6 +74,20 @@ jobs:
 
 Upgrading is one line: bump the version, plan, read, apply.
 
+## Releases
+
+| Line | Branch | Tags |
+| --- | --- | --- |
+| 2.x | `main`, `release/2.0` | `v2.0.0` |
+| 1.4 | `release/1.4` | `v1.4.0`, `v1.4.1` |
+| 1.3 | `release/1.3` | `v1.3.0`, `v1.3.1` |
+| 1.0 to 1.2 | closed (out of the support window) | `v1.0.0`, `v1.1.0`, `v1.2.0` |
+
+- Minor releases are compatible: new features are switches that default to off, new variables have defaults.
+- `v1.3.1` and `v1.4.1` are the same fix (blob soft delete), cherry-picked from `main`.
+- `v2.0.0` is breaking and comes with an [upgrade guide](docs/upgrade-guides/v2.0.md).
+- See [CHANGELOG.md](CHANGELOG.md).
+
 ## Setting this up for real
 
 The repositories are written to be read in a talk, and to run. To deploy:

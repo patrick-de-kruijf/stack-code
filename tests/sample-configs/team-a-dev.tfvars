@@ -6,7 +6,7 @@ location    = "westeurope"
 address_space = ["10.50.0.0/22"]
 
 app_sku        = "B1"
-instance_count = 1
+worker_count   = 1
 
 tags = {
   owner      = "team-a"

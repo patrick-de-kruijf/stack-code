@@ -74,7 +74,7 @@ module "app_service" {
   location            = var.location
   resource_group_name = azurerm_resource_group.this.name
   sku                 = var.app_sku
-  worker_count        = var.instance_count
+  worker_count        = var.worker_count
   zone_redundant      = var.enable_zone_redundancy
   enable_staging_slot = var.enable_staging_slot
 

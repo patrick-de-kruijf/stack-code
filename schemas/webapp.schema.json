@@ -25,7 +25,7 @@
     "app_sku": {
       "enum": ["B1", "B2", "B3", "S1", "S2", "S3", "P0v3", "P1v3", "P2v3", "P3v3"]
     },
-    "instance_count": { "type": "integer", "minimum": 1, "maximum": 10 },
+    "worker_count": { "type": "integer", "minimum": 1, "maximum": 10 },
     "enable_private_endpoints": { "type": "boolean" },
     "enable_zone_redundancy": { "type": "boolean" },
     "enable_front_door_waf": { "type": "boolean" },

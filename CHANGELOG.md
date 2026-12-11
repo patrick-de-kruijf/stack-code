@@ -3,6 +3,15 @@
 Every release says what changed, whether anything is needed from a team, and which versions
 it applies to. Teams read this before they bump their pin.
 
+## 2.0.0 (breaking)
+
+Read the [upgrade guide](docs/upgrade-guides/v2.0.md) first.
+
+- **Breaking:** `instance_count` is renamed to `worker_count`.
+- **Breaking:** `key_vault_purge_protection` now defaults to `true`. Purge protection cannot be turned off again.
+- Subnets in the network module are now one `for_each`. A `moved` block keeps this a no-op.
+- Includes the blob soft delete fix that was released as 1.4.1 and 1.3.1.
+
 ## 1.4.0
 
 - New switch `enable_staging_slot` (default `false`). Needs a Standard or Premium SKU.

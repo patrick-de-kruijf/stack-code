@@ -85,13 +85,16 @@ class BadConfigs(unittest.TestCase):
         code, out = validate(json.dumps(config), suffix=".tfvars.json")
         self.assertEqual(code, 0, out)
 
-    def test_old_attribute_name_is_accepted(self):
+    def test_renamed_attribute_is_caught(self):
+        # v2.0.0 renamed instance_count to worker_count. Terraform only warns about
+        # undeclared variables in a tfvars file; the schema stops the pipeline.
         code, out = validate(VALID + "instance_count = 2\n")
-        self.assertEqual(code, 0, out)
-
-    def test_new_attribute_name_is_not_known_yet(self):
-        code, out = validate(VALID + "worker_count = 2\n")
         self.assertEqual(code, 1)
+        self.assertIn("instance_count", out)
+
+    def test_new_attribute_name_is_accepted(self):
+        code, out = validate(VALID + "worker_count = 2\n")
+        self.assertEqual(code, 0, out)
 
 if __name__ == "__main__":
     unittest.main()
