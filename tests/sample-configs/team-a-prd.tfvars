@@ -8,6 +8,8 @@ address_space = ["10.51.0.0/22"]
 app_sku        = "P1v3"
 instance_count = 3
 
+enable_private_endpoints = true
+
 tags = {
   owner      = "team-a"
   costcentre = "cc-4711"

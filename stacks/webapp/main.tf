@@ -104,3 +104,33 @@ resource "azurerm_role_assignment" "app_storage" {
   principal_id         = module.app_service.principal_id
   principal_type       = "ServicePrincipal"
 }
+
+module "pe_key_vault" {
+  count  = var.enable_private_endpoints ? 1 : 0
+  source = "../../modules/private_endpoint"
+
+  name                = "pe-${local.names.key_vault}"
+  location            = var.location
+  resource_group_name = azurerm_resource_group.this.name
+  subnet_id           = module.network.private_endpoint_subnet_id
+  virtual_network_id  = module.network.vnet_id
+  target_resource_id  = module.key_vault.resource_id
+  subresource_name    = "vault"
+  dns_zone_name       = "privatelink.vaultcore.azure.net"
+  tags                = local.required_tags
+}
+
+module "pe_storage_blob" {
+  count  = var.enable_private_endpoints ? 1 : 0
+  source = "../../modules/private_endpoint"
+
+  name                = "pe-${local.names.storage_account}-blob"
+  location            = var.location
+  resource_group_name = azurerm_resource_group.this.name
+  subnet_id           = module.network.private_endpoint_subnet_id
+  virtual_network_id  = module.network.vnet_id
+  target_resource_id  = module.storage.id
+  subresource_name    = "blob"
+  dns_zone_name       = "privatelink.blob.core.windows.net"
+  tags                = local.required_tags
+}

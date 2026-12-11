@@ -64,6 +64,12 @@ variable "instance_count" {
   }
 }
 
+variable "enable_private_endpoints" {
+  description = "Put Key Vault and the storage account behind private endpoints (adds roughly 2 x 7 USD per month)."
+  type        = bool
+  default     = false
+}
+
 variable "key_vault_purge_protection" {
   description = "Enable purge protection on the Key Vault. Cannot be turned off again once enabled."
   type        = bool

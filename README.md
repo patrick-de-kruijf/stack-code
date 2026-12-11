@@ -23,6 +23,7 @@ webapp stack
 ├─ App Service plan + Linux web app (+ staging slot)
 ├─ identity and RBAC  (the web app reads Key Vault secrets and blobs)
 └─ switches, all off by default
+   ├─ enable_private_endpoints   Key Vault and storage behind private endpoints
 ```
 
 Cheap to try: the whole stack with `app_sku = "B1"` and every switch off costs roughly 15 USD
@@ -34,7 +35,8 @@ SKUs and Front Door are what make it expensive, which is exactly why they are sw
 ```
 stack-code/
 ├─ modules/            building blocks of our own
-│  └─ network/  monitoring/  storage/  app_service/
+│  ├─ network/  monitoring/  storage/  app_service/
+│  └─ private_endpoint/
 ├─ stacks/webapp/      the stack: composes the modules and AVM Key Vault, owns naming and defaults
 ├─ schemas/            JSON schema of what a team may write
 ├─ scripts/            validate_config.py, next-version.ps1, backfill-releases.ps1
