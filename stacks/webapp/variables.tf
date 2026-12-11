@@ -76,6 +76,12 @@ variable "enable_zone_redundancy" {
   default     = false
 }
 
+variable "enable_front_door_waf" {
+  description = "Put Azure Front Door with a WAF policy in front of the web app."
+  type        = bool
+  default     = false
+}
+
 variable "key_vault_purge_protection" {
   description = "Enable purge protection on the Key Vault. Cannot be turned off again once enabled."
   type        = bool

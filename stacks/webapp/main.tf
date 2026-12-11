@@ -134,3 +134,15 @@ module "pe_storage_blob" {
   dns_zone_name       = "privatelink.blob.core.windows.net"
   tags                = local.required_tags
 }
+
+module "front_door" {
+  count  = var.enable_front_door_waf ? 1 : 0
+  source = "../../modules/front_door"
+
+  profile_name        = local.names.front_door
+  endpoint_name       = local.names.front_door_endpoint
+  waf_policy_name     = local.names.waf_policy
+  resource_group_name = azurerm_resource_group.this.name
+  origin_host_name    = module.app_service.default_hostname
+  tags                = local.required_tags
+}

@@ -3,6 +3,10 @@
 Every release says what changed, whether anything is needed from a team, and which versions
 it applies to. Teams read this before they bump their pin.
 
+## 1.3.0
+
+- New switch `enable_front_door_waf` (default `false`): Azure Front Door Standard with a WAF policy and a rate limit rule.
+
 ## 1.2.0
 
 - New switch `enable_zone_redundancy` (default `false`): zone balanced App Service plan and ZRS storage. Needs Premium v3 and at least two instances.

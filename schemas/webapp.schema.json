@@ -28,6 +28,7 @@
     "instance_count": { "type": "integer", "minimum": 1, "maximum": 10 },
     "enable_private_endpoints": { "type": "boolean" },
     "enable_zone_redundancy": { "type": "boolean" },
+    "enable_front_door_waf": { "type": "boolean" },
     "key_vault_purge_protection": { "type": "boolean" },
     "tags": {
       "type": "object",
