@@ -4,6 +4,8 @@ The central code repository from the talk **Scaling Infrastructure as Code: Sepa
 Configuration from Code**. It holds the *how*: a web app stack that the platform team
 writes once, tests, versions and releases. Teams only bring the *what*.
 
+The [presentation slides](Scaling%20Infrastructure%20as%20Code%20-%20Session%20at%20CloudBrew%202026.pdf) are available as a PDF.
+
 | Repository | Role |
 | --- | --- |
 | **stack-code** (this repository) | modules, the `webapp` stack, a schema for the configuration, a reusable deploy workflow, tests |
